@@ -88,6 +88,12 @@ private[sbt] object SkillsJarsExtractor {
       while (entries.hasMoreElements) {
         val entry = entries.nextElement()
         val relativePath = stripSkillsPrefix(entry.getName)
+        relativePath.foreach { path =>
+          val entryPath = if (entry.isDirectory) path.stripSuffix("/") else path
+          if (entryPath.nonEmpty && !isSafeRelativePath(entryPath)) {
+            sys.error(s"Unsafe entry path in ${jar.id}: ${entry.getName}")
+          }
+        }
         if (relativePath.isDefined && entry.getName.endsWith("/SKILL.md")) {
           val skillRoot = relativePath.get.stripSuffix("/SKILL.md")
           val flattenedRoot = skillRoot.replace("/", "__")
@@ -117,7 +123,11 @@ private[sbt] object SkillsJarsExtractor {
                   )
                 }
 
-                val targetPath = outputPath.resolve(s"skillsjars__${flattenedRoot}").resolve(remainder)
+                val skillPath = outputPath.resolve(s"skillsjars__${flattenedRoot}").normalize()
+                val targetPath = skillPath.resolve(remainder)
+                if (!targetPath.normalize().startsWith(skillPath)) {
+                  sys.error(s"Entry path escapes the skill directory in ${jar.id}: ${entry.getName}")
+                }
                 Files.createDirectories(targetPath.getParent)
                 jarFile.getInputStream(entry).use { input =>
                   Files.copy(input, targetPath, StandardCopyOption.REPLACE_EXISTING)
@@ -137,6 +147,13 @@ private[sbt] object SkillsJarsExtractor {
   private def stripSkillsPrefix(entryName: String): Option[String] =
     SkillsPrefixes.collectFirst {
       case prefix if entryName.startsWith(prefix) => entryName.substring(prefix.length)
+    }
+
+  /** A relative path of `/`-separated names, none empty, `.` or `..`, nor with a backslash, `:` or a control character. */
+  private def isSafeRelativePath(path: String): Boolean =
+    !path.startsWith("/") && path.split("/", -1).forall { segment =>
+      segment.nonEmpty && segment != "." && segment != ".." &&
+      !segment.exists(c => c == '\\' || c == ':' || Character.isISOControl(c))
     }
 
   private def deleteDirectory(path: Path, log: ManagedLogger): Unit = {

@@ -1,0 +1,20 @@
+> prepareUnsafeRepo
+> extractSkillsJars output
+> assertSafeExtracted
+
+> set unsafeJar := Some("unsafe-dotdot")
+-> extractSkillsJars output
+$ absent escaped-dotdot.txt
+
+> set unsafeJar := Some("unsafe-absolute")
+-> extractSkillsJars output
+$ absent escaped-absolute.txt
+
+> set unsafeJar := Some("unsafe-backslash")
+-> extractSkillsJars output
+$ absent escaped-backslash.txt
+$ absent output/skillsjars__o__r__s
+
+> set unsafeJar := None
+> extractSkillsJars output
+> assertSafeExtracted
